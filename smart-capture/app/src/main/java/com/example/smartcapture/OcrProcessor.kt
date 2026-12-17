@@ -51,16 +51,18 @@ object OcrProcessor {
                 }
                 codes.forEach { ensureModel(tessdata, it) }
 
+                val prepared = preprocessForOcr(bitmap)
                 val tess = TessBaseAPI()
                 try {
                     if (!tess.init(dataPath.absolutePath, codes.joinToString("+"), TessBaseAPI.OEM_LSTM_ONLY)) {
                         throw IllegalStateException("Tesseract could not load ${codes.joinToString("+")} language data.")
                     }
-                    tess.setImage(bitmap)
+                    tess.setImage(prepared)
                     val text = tess.getUTF8Text()?.trim().orEmpty()
                     if (text.isBlank()) "No text detected." else text
                 } finally {
                     tess.recycle()
+                    prepared.recycle()
                     bitmap.recycle()
                 }
             } catch (e: Exception) {
@@ -89,6 +91,67 @@ object OcrProcessor {
     fun translationOcrLanguage(mlKitCode: String): String {
         val local = tesseractLanguage(mlKitCode)
         return if (local == "eng") "eng" else "$local+eng"
+    }
+
+    /**
+     * Cleans up a photo before reading: enlarges small images, converts to
+     * greyscale and stretches the contrast so faded or uneven print is easier to read.
+     */
+    private fun preprocessForOcr(source: Bitmap): Bitmap {
+        val scale = if (source.width < 1600) 1600f / source.width else 1f
+        val working = if (scale > 1f) {
+            Bitmap.createScaledBitmap(
+                source,
+                (source.width * scale).toInt(),
+                (source.height * scale).toInt(),
+                true
+            )
+        } else {
+            source
+        }
+
+        val w = working.width
+        val h = working.height
+        val pixels = IntArray(w * h)
+        working.getPixels(pixels, 0, w, 0, 0, w, h)
+
+        val gray = IntArray(pixels.size)
+        val histogram = IntArray(256)
+        for (i in pixels.indices) {
+            val c = pixels[i]
+            val r = (c shr 16) and 0xFF
+            val g = (c shr 8) and 0xFF
+            val b = c and 0xFF
+            val y = (0.299 * r + 0.587 * g + 0.114 * b).toInt().coerceIn(0, 255)
+            gray[i] = y
+            histogram[y]++
+        }
+
+        // Ignore the darkest and brightest 1% of pixels when stretching contrast.
+        val tail = pixels.size / 100
+        var low = 0
+        var count = 0
+        while (low < 255 && count + histogram[low] <= tail) {
+            count += histogram[low]
+            low++
+        }
+        var high = 255
+        count = 0
+        while (high > 0 && count + histogram[high] <= tail) {
+            count += histogram[high]
+            high--
+        }
+        val range = (high - low).coerceAtLeast(1)
+
+        for (i in gray.indices) {
+            val v = ((gray[i] - low) * 255 / range).coerceIn(0, 255)
+            pixels[i] = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+        }
+
+        val output = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        output.setPixels(pixels, 0, w, 0, 0, w, h)
+        if (working !== source) working.recycle()
+        return output
     }
 
     private fun ensureModel(tessdata: File, code: String) {
