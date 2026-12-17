@@ -27,6 +27,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -381,6 +382,8 @@ private fun TranslateCaptureScreen(
     var isReadyForDecision by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(false) }
     var activeTranslator by remember { mutableStateOf<Translator?>(null) }
+    var apiKey by remember { mutableStateOf(GeminiReader.getKey(context)) }
+    var keyInput by remember { mutableStateOf("") }
 
     DisposableEffect(Unit) {
         onDispose { activeTranslator?.close() }
@@ -425,31 +428,20 @@ private fun TranslateCaptureScreen(
 
     fun startOcrAndTranslation() {
         if (isProcessing) return
+        if (apiKey.isBlank()) {
+            translatedText = "Save your Gemini API key first."
+            return
+        }
         isProcessing = true
         hasRun = true
         isReadyForDecision = false
         cleanedText = ""
-        translatedText = "Preparing OCR..."
-        val ocrLanguage = OcrProcessor.translationOcrLanguage(selectedLanguage.mlKitCode)
-        OcrProcessor.readText(
-            context = context,
-            imagePath = imagePath,
-            language = ocrLanguage
-        ) { ocrResult ->
-            if (
-                ocrResult.startsWith("OCR failed") ||
-                ocrResult.startsWith("Unable to read") ||
-                ocrResult == "No text detected." ||
-                ocrResult.isBlank()
-            ) {
-                cleanedText = ""
-                translatedText = ocrResult
-                isProcessing = false
-                isReadyForDecision = true
-            } else {
-                cleanedText = cleanOcrTextForTranslation(ocrResult)
-                runTranslation(cleanedText, selectedLanguage)
-            }
+        translatedText = "Reading and translating..."
+        GeminiReader.readAndTranslate(context, imagePath, selectedLanguage.label) { result ->
+            cleanedText = result.original
+            translatedText = result.error?.let { "Could not read the photo: $it" } ?: result.english
+            isProcessing = false
+            isReadyForDecision = true
         }
     }
 
@@ -507,6 +499,24 @@ private fun TranslateCaptureScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
         Text("Translation: $directionLabel", style = MaterialTheme.typography.titleMedium)
+        if (apiKey.isBlank()) {
+            Spacer(modifier = Modifier.height(12.dp))
+            OutlinedTextField(
+                value = keyInput,
+                onValueChange = { keyInput = it },
+                label = { Text("Gemini API key") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            Button(
+                onClick = {
+                    GeminiReader.saveKey(context, keyInput.trim())
+                    apiKey = GeminiReader.getKey(context)
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                enabled = keyInput.isNotBlank()
+            ) { Text("SAVE KEY") }
+        }
         Spacer(modifier = Modifier.height(16.dp))
         Button(
             onClick = { startOcrAndTranslation() },
