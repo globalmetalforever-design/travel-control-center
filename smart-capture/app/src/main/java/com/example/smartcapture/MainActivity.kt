@@ -384,6 +384,7 @@ private fun TranslateCaptureScreen(
     var activeTranslator by remember { mutableStateOf<Translator?>(null) }
     var apiKey by remember { mutableStateOf(GeminiReader.getKey(context)) }
     var keyInput by remember { mutableStateOf("") }
+    var completedBy by remember { mutableStateOf("") }
     var claudeKey by remember { mutableStateOf(GeminiReader.getClaudeKey(context)) }
     var claudeInput by remember { mutableStateOf("") }
 
@@ -439,8 +440,10 @@ private fun TranslateCaptureScreen(
         isReadyForDecision = false
         cleanedText = ""
         translatedText = "Reading and translating..."
+        completedBy = ""
         GeminiReader.readAndTranslate(context, imagePath, selectedLanguage.label) { result ->
             cleanedText = result.original
+            completedBy = result.completedBy
             translatedText = result.error?.let { "Could not read the photo: $it" } ?: result.english
             isProcessing = false
             isReadyForDecision = true
@@ -551,6 +554,13 @@ private fun TranslateCaptureScreen(
             Spacer(modifier = Modifier.height(16.dp))
             Text("English translation", style = MaterialTheme.typography.titleMedium)
             Text(translatedText)
+            if (completedBy.isNotBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    "✓ Completed by $completedBy",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
         }
 
         if (isReadyForDecision) {

@@ -16,7 +16,8 @@ import java.net.URL
 data class GeminiResult(
     val original: String,
     val english: String,
-    val error: String?
+    val error: String?,
+    val completedBy: String = ""
 )
 
 /**
@@ -73,14 +74,14 @@ object GeminiReader {
                 if (key.isBlank()) throw IllegalStateException("No Gemini key saved.")
                 val jpeg = encodeImageForRequest(imagePath)
                     ?: throw IllegalStateException("The photo could not be opened.")
-                val reply = try {
+                val (reply, completedBy) = try {
                     callGemini(key, jpeg, languageName)
                 } catch (e: AllBusyException) {
                     val claudeKey = getClaudeKey(appContext)
                     if (claudeKey.isBlank()) throw e
-                    callClaude(claudeKey, jpeg, languageName)
+                    Pair(callClaude(claudeKey, jpeg, languageName), "Claude ($CLAUDE_MODEL)")
                 }
-                parseReply(reply)
+                parseReply(reply).copy(completedBy = completedBy)
             } catch (e: Exception) {
                 GeminiResult("", "", e.message ?: e.javaClass.simpleName)
             }
@@ -115,12 +116,12 @@ object GeminiReader {
     /** Thrown when a model is busy, so the next model can be tried. */
     private class BusyException(message: String) : Exception(message)
 
-    private fun callGemini(key: String, jpeg: ByteArray, languageName: String): String {
+    private fun callGemini(key: String, jpeg: ByteArray, languageName: String): Pair<String, String> {
         var lastError: String = "no model answered"
         for (model in MODELS) {
             for (attempt in 1..2) {
                 try {
-                    return callModel(key, model, jpeg, languageName)
+                    return Pair(callModel(key, model, jpeg, languageName), "Gemini ($model)")
                 } catch (e: BusyException) {
                     lastError = e.message ?: "busy"
                     Thread.sleep(3000)
