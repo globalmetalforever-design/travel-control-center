@@ -15,14 +15,14 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Offline OCR after the selected fast LSTM language model has been downloaded once.
+ * Offline OCR after the selected accurate (best) LSTM language model has been downloaded once.
  * Models are kept in the app-private files directory; no broad storage access is used.
  */
 object OcrProcessor {
-    private const val TESSERACT_DIR = "tesseract_fast"
+    private const val TESSERACT_DIR = "tesseract_best"
     private const val TESSDATA_DIR = "tessdata"
     private const val MODEL_BASE_URL =
-        "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/"
+        "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/"
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
