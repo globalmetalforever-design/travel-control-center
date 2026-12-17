@@ -384,6 +384,8 @@ private fun TranslateCaptureScreen(
     var activeTranslator by remember { mutableStateOf<Translator?>(null) }
     var apiKey by remember { mutableStateOf(GeminiReader.getKey(context)) }
     var keyInput by remember { mutableStateOf("") }
+    var claudeKey by remember { mutableStateOf(GeminiReader.getClaudeKey(context)) }
+    var claudeInput by remember { mutableStateOf("") }
 
     DisposableEffect(Unit) {
         onDispose { activeTranslator?.close() }
@@ -516,6 +518,24 @@ private fun TranslateCaptureScreen(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 enabled = keyInput.isNotBlank()
             ) { Text("SAVE KEY") }
+        }
+        if (claudeKey.isBlank()) {
+            Spacer(modifier = Modifier.height(12.dp))
+            OutlinedTextField(
+                value = claudeInput,
+                onValueChange = { claudeInput = it },
+                label = { Text("Claude API key (backup)") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            Button(
+                onClick = {
+                    GeminiReader.saveClaudeKey(context, claudeInput.trim())
+                    claudeKey = GeminiReader.getClaudeKey(context)
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                enabled = claudeInput.isNotBlank()
+            ) { Text("SAVE CLAUDE KEY") }
         }
         Spacer(modifier = Modifier.height(16.dp))
         Button(
