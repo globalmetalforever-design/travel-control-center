@@ -203,12 +203,14 @@ private fun loadHistoryItems(context: Context): List<HistoryItem> {
         MediaStore.Images.Media.DATE_ADDED
     )
 
+    // Phones store the folder path in slightly different forms (with or without
+    // a trailing slash, or with a different top-level folder), so match on the name.
     val selection =
-        "${MediaStore.Images.Media.RELATIVE_PATH} = ? AND " +
+        "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ? AND " +
                 "${MediaStore.Images.Media.DISPLAY_NAME} LIKE ?"
 
     val selectionArgs = arrayOf(
-        "Pictures/SmartCapture/",
+        "%SmartCapture%",
         "%-image.jpg"
     )
 
