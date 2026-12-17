@@ -115,58 +115,21 @@ private fun cleanOcrTextForTranslation(rawText: String): String {
 class MainActivity : ComponentActivity() {
 
     private var showCamera by mutableStateOf(false)
-    private var showHistory by mutableStateOf(false)
-    private var showOcrTest by mutableStateOf(false)
-    private var showSearch by mutableStateOf(false)
-    private var hasMediaPermission by mutableStateOf(false)
     private var pendingCapturePath by mutableStateOf<String?>(null)
     private var capturedImagePath by mutableStateOf<String?>(null)
     private var captureMode by mutableStateOf(CaptureMode.DOCUMENT_TYPE)
 
-    private val mediaPermissionLauncher =
-        registerForActivityResult(
-            ActivityResultContracts.RequestPermission()
-        ) { granted ->
-            hasMediaPermission = granted
-
-            if (granted) {
-                showSearch = true
-            } else {
-                Toast.makeText(
-                    this,
-                    "Image permission is required for Universal Search",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        hasMediaPermission =
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                ContextCompat.checkSelfPermission(
-                    this,
-                    Manifest.permission.READ_MEDIA_IMAGES
-                ) == PackageManager.PERMISSION_GRANTED
-            } else {
-                ContextCompat.checkSelfPermission(
-                    this,
-                    Manifest.permission.READ_EXTERNAL_STORAGE
-                ) == PackageManager.PERMISSION_GRANTED
-            }
 
         enableEdgeToEdge()
 
         setContent {
             BackHandler(
-                enabled = showCamera || showHistory || showOcrTest || showSearch ||
+                enabled = showCamera ||
                     pendingCapturePath != null || capturedImagePath != null
             ) {
                 showCamera = false
-                showHistory = false
-                showOcrTest = false
-                showSearch = false
                 pendingCapturePath = null
                 capturedImagePath = null
             }
@@ -231,30 +194,6 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    showSearch -> {
-                        SearchScreen(
-                            onBack = {
-                                showSearch = false
-                            }
-                        )
-                    }
-
-                    showOcrTest -> {
-                        OcrTestScreen(
-                            onBack = {
-                                showOcrTest = false
-                            }
-                        )
-                    }
-
-                    showHistory -> {
-                        HistoryScreen(
-                            onBack = {
-                                showHistory = false
-                            }
-                        )
-                    }
-
                     else -> {
                         HomeScreen(
                             onScanClick = {
@@ -264,27 +203,6 @@ class MainActivity : ComponentActivity() {
                             onTranslateClick = {
                                 captureMode = CaptureMode.TRANSLATE
                                 showCamera = true
-                            },
-                            onHistoryClick = {
-                                showHistory = true
-                            },
-                            onOcrTestClick = {
-                                showOcrTest = true
-                            },
-                            onSearchClick = {
-                                if (hasMediaPermission) {
-                                    showSearch = true
-                                } else {
-                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                                        mediaPermissionLauncher.launch(
-                                            Manifest.permission.READ_MEDIA_IMAGES
-                                        )
-                                    } else {
-                                        mediaPermissionLauncher.launch(
-                                            Manifest.permission.READ_EXTERNAL_STORAGE
-                                        )
-                                    }
-                                }
                             }
                         )
                     }
@@ -297,10 +215,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun HomeScreen(
     onScanClick: () -> Unit,
-    onTranslateClick: () -> Unit,
-    onHistoryClick: () -> Unit,
-    onOcrTestClick: () -> Unit,
-    onSearchClick: () -> Unit
+    onTranslateClick: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -330,28 +245,7 @@ fun HomeScreen(
             onClick = onTranslateClick,
             modifier = Modifier.padding(top = 16.dp)
         ) {
-            Text("TRANSLATE")
-        }
-
-        Button(
-            onClick = onHistoryClick,
-            modifier = Modifier.padding(top = 16.dp)
-        ) {
-            Text("HISTORY")
-        }
-
-        Button(
-            onClick = onOcrTestClick,
-            modifier = Modifier.padding(top = 16.dp)
-        ) {
-            Text("OCR TEST")
-        }
-
-        Button(
-            onClick = onSearchClick,
-            modifier = Modifier.padding(top = 16.dp)
-        ) {
-            Text("UNIVERSAL SEARCH")
+            Text("SCAN AND TRANSLATE")
         }
     }
 }
@@ -381,6 +275,8 @@ private fun TranslateCaptureScreen(
     var hasRun by remember { mutableStateOf(false) }
     var isReadyForDecision by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(false) }
+    var savedType by remember { mutableStateOf("") }
+    var showTypeChoices by remember { mutableStateOf(false) }
     var activeTranslator by remember { mutableStateOf<Translator?>(null) }
     var apiKey by remember { mutableStateOf(GeminiReader.getKey(context)) }
     var keyInput by remember { mutableStateOf("") }
@@ -429,6 +325,16 @@ private fun TranslateCaptureScreen(
             }
     }
 
+    fun saveWithType(type: String) {
+        val success = SmartStorage.saveImage(context, imagePath, type)
+        if (success) {
+            savedType = type
+            saved = true
+        } else {
+            Toast.makeText(context, "Could not save image: ${SmartStorage.lastError}", Toast.LENGTH_LONG).show()
+        }
+    }
+
     fun startOcrAndTranslation() {
         if (isProcessing) return
         if (apiKey.isBlank()) {
@@ -451,7 +357,6 @@ private fun TranslateCaptureScreen(
     }
 
     val directionLabel = "${selectedLanguage.label} → English"
-    val storageLabel = "Translation-${selectedLanguage.label}-to-EN"
 
     if (saved) {
         Column(
@@ -460,7 +365,7 @@ private fun TranslateCaptureScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text("Saved", style = MaterialTheme.typography.headlineMedium)
-            Text("Stored as $storageLabel", modifier = Modifier.padding(top = 12.dp))
+            Text("Stored as $savedType", modifier = Modifier.padding(top = 12.dp))
             Button(onClick = { saved = false; onRetake() }, modifier = Modifier.padding(top = 24.dp)) {
                 Text("SCAN ANOTHER")
             }
@@ -564,19 +469,46 @@ private fun TranslateCaptureScreen(
         }
 
         if (isReadyForDecision) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 32.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Button(
-                    onClick = {
-                        val success = SmartStorage.saveImage(context, imagePath, storageLabel)
-                        if (success) saved = true else Toast.makeText(context, "Could not save image: ${SmartStorage.lastError}", Toast.LENGTH_LONG).show()
-                    },
-                    modifier = Modifier.weight(1f)
-                ) { Text("SAVE") }
-                OutlinedButton(onClick = onDiscard, modifier = Modifier.weight(1f)) { Text("DISCARD") }
+            val detected = CaptureClassifier.classify(translatedText)
+            Spacer(modifier = Modifier.height(24.dp))
+            if (detected.isCertain && !showTypeChoices) {
+                Text("Is this correct?", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Type: ${detected.type}",
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Button(onClick = { saveWithType(detected.type) }, modifier = Modifier.weight(1f)) {
+                        Text("YES")
+                    }
+                    Button(onClick = { showTypeChoices = true }, modifier = Modifier.weight(1f)) {
+                        Text("NO")
+                    }
+                }
+            } else {
+                Text("What type is this?", style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(16.dp))
+                val choices = listOf(
+                    "Receipt", "Invoice", "Flyer / Advertisement", "Notice",
+                    "Business Card", "Document", "Photo", "Other"
+                )
+                choices.chunked(2).forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        pair.forEach { choice ->
+                            Button(onClick = { saveWithType(choice) }, modifier = Modifier.weight(1f)) {
+                                Text(choice)
+                            }
+                        }
+                    }
+                }
             }
+            OutlinedButton(onClick = onDiscard, modifier = Modifier.fillMaxWidth()) { Text("DISCARD") }
         }
     }
 }
