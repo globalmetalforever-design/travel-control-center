@@ -10,6 +10,9 @@ object SmartStorage {
     private const val SMART_CAPTURE_PATH = "Pictures/SmartCapture/"
     private const val FOLDER_KEEPER_NAME = "_SmartCapture_FolderKeeper.jpg"
 
+    // Reason for the most recent failed save, shown to the user.
+    var lastError: String = ""
+
     // Safe startup method.
     // FolderKeeper is created only when the first image is saved.
     // This avoids using MediaStore.Files with an unsupported Pictures path.
@@ -23,9 +26,13 @@ object SmartStorage {
         imagePath: String,
         documentType: String
     ): Boolean {
+        lastError = ""
         val sourceFile = File(imagePath)
 
-        if (!sourceFile.exists()) return false
+        if (!sourceFile.exists()) {
+            lastError = "the captured photo is missing"
+            return false
+        }
 
         return try {
             if (!hasRealSmartCaptureImage(context)) {
@@ -58,7 +65,7 @@ object SmartStorage {
 
             saved
         } catch (exception: Exception) {
-            exception.printStackTrace()
+            lastError = exception.toString()
             false
         }
     }
@@ -78,7 +85,10 @@ object SmartStorage {
         val uri = context.contentResolver.insert(
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
             values
-        ) ?: return false
+        ) ?: run {
+            lastError = "the phone would not create the file"
+            return false
+        }
 
         return try {
             context.contentResolver.openOutputStream(uri)?.use { outputStream ->
@@ -95,7 +105,7 @@ object SmartStorage {
             true
         } catch (exception: Exception) {
             context.contentResolver.delete(uri, null, null)
-            exception.printStackTrace()
+            lastError = exception.toString()
             false
         }
     }

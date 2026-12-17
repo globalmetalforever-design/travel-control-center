@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.BackHandler
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -46,6 +47,8 @@ fun HistoryScreen(onBack: () -> Unit) {
 
     var historyItems by remember { mutableStateOf<List<HistoryItem>>(emptyList()) }
     var selectedFolder by remember { mutableStateOf<String?>(null) }
+
+    BackHandler(enabled = selectedFolder != null) { selectedFolder = null }
 
     fun refreshHistory() {
         historyItems = loadHistoryItems(context)

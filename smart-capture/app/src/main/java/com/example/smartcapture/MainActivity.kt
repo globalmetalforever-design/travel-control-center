@@ -4,6 +4,7 @@ import android.Manifest
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -157,6 +158,17 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
+            BackHandler(
+                enabled = showCamera || showHistory || showOcrTest || showSearch ||
+                    pendingCapturePath != null || capturedImagePath != null
+            ) {
+                showCamera = false
+                showHistory = false
+                showOcrTest = false
+                showSearch = false
+                pendingCapturePath = null
+                capturedImagePath = null
+            }
             MaterialTheme {
                 when {
                     capturedImagePath != null -> {
@@ -519,7 +531,7 @@ private fun TranslateCaptureScreen(
                 Button(
                     onClick = {
                         val success = SmartStorage.saveImage(context, imagePath, storageLabel)
-                        if (success) saved = true else Toast.makeText(context, "Could not save image", Toast.LENGTH_LONG).show()
+                        if (success) saved = true else Toast.makeText(context, "Could not save image: ${SmartStorage.lastError}", Toast.LENGTH_LONG).show()
                     },
                     modifier = Modifier.weight(1f)
                 ) { Text("SAVE") }
@@ -657,7 +669,7 @@ fun DocumentTypeScreen(
                         } else {
                             Toast.makeText(
                                 context,
-                                "Could not save image",
+                                "Could not save image: ${SmartStorage.lastError}",
                                 Toast.LENGTH_LONG
                             ).show()
                         }
@@ -702,7 +714,7 @@ fun DocumentTypeScreen(
                     } else {
                         Toast.makeText(
                             context,
-                            "Could not save image",
+                            "Could not save image: ${SmartStorage.lastError}",
                             Toast.LENGTH_LONG
                         ).show()
                     }
